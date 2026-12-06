@@ -1,0 +1,68 @@
+-- AirSuspensionHandler.server.lua
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local remotesFolder = ReplicatedStorage:FindFirstChild("AirSuspensionRemotes")
+if not remotesFolder then
+	remotesFolder = Instance.new("Folder")
+	remotesFolder.Name = "AirSuspensionRemotes"
+	remotesFolder.Parent = ReplicatedStorage
+end
+
+local toggleEvent = remotesFolder:FindFirstChild("ToggleSuspension")
+if not toggleEvent then
+	toggleEvent = Instance.new("RemoteEvent")
+	toggleEvent.Name = "ToggleSuspension"
+	toggleEvent.Parent = remotesFolder
+end
+
+local SUSPENSION_HEIGHT = 1.5
+local SUSPENSION_FORCE = 12000
+local SUSPENSION_P = 2500
+local SUSPENSION_D = 400
+
+local function getSeatPrimaryPart(player)
+	local character = player.Character
+	if not character then return nil end
+
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then return nil end
+
+	local seat = humanoid.SeatPart
+	if not seat or not seat:IsA("VehicleSeat") then return nil end
+
+	local vehicleModel = seat:FindFirstAncestorOfClass("Model")
+	if not vehicleModel then return nil end
+
+	return vehicleModel.PrimaryPart or seat
+end
+
+local function applySuspension(primaryPart, enabled)
+	if not primaryPart or not primaryPart.Parent then return end
+
+	local existing = primaryPart:FindFirstChild("AirSuspensionForce")
+
+	if enabled then
+		if existing then return end
+
+		local bodyPosition = Instance.new("BodyPosition")
+		bodyPosition.Name = "AirSuspensionForce"
+		bodyPosition.MaxForce = Vector3.new(0, SUSPENSION_FORCE, 0)
+		bodyPosition.P = SUSPENSION_P
+		bodyPosition.D = SUSPENSION_D
+		bodyPosition.Position = primaryPart.Position + Vector3.new(0, SUSPENSION_HEIGHT, 0)
+		bodyPosition.Parent = primaryPart
+	else
+		if existing then
+			existing:Destroy()
+		end
+	end
+end
+
+toggleEvent.OnServerEvent:Connect(function(player, enabled)
+	if typeof(enabled) ~= "boolean" then return end
+
+	local ok, primaryPart = pcall(getSeatPrimaryPart, player)
+	if not ok or not primaryPart then return end
+
+	applySuspension(primaryPart, enabled)
+end)
